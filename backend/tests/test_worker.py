@@ -51,6 +51,40 @@ def test_run_job_marks_rows_done_and_writes_md(isolated_app, monkeypatch):
     assert "Resume for Acme Corp" in md_files[0].read_text()
 
 
+def test_create_job_endpoint_runs_worker(isolated_app, monkeypatch):
+    client, tmp_path = isolated_app
+
+    from app.services import worker
+
+    monkeypatch.setattr(worker, "_outputs_dir", lambda: tmp_path / "outputs")
+
+    def fake_runner(state, *, creds):
+        return {
+            **state,
+            "jd_text": "x",
+            "tailored_resume_md": "# r",
+            "email_subject": "s",
+            "email_body": "b",
+            "gmail_draft_id": "d",
+        }
+
+    real_run_job = worker.run_job
+
+    def patched_run_job(job_id):
+        real_run_job(job_id, runner=fake_runner, creds_loader=lambda: None)
+
+    # The endpoint imports run_job from worker; replace at module level on the api.
+    from app.api import jobs as jobs_api
+
+    monkeypatch.setattr(jobs_api, "run_job", patched_run_job)
+
+    job_id = _setup_job(client)
+
+    detail = client.get(f"/jobs/{job_id}").json()
+    assert detail["status"] == "done"
+    assert all(r["status"] == "done" for r in detail["rows"])
+
+
 def test_run_job_marks_row_failed_on_error(isolated_app, monkeypatch):
     client, tmp_path = isolated_app
     job_id = _setup_job(client)

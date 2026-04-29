@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.services.excel import InvalidExcel
 from app.services.jobs import create_job, get_job, list_jobs
+from app.services.worker import run_job
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -49,6 +50,7 @@ def _serialize_job_detail(job) -> dict:
 
 @router.post("", status_code=200)
 def create_job_endpoint(
+    background_tasks: BackgroundTasks,
     excel_file: UploadFile = File(...),
     base_resume_id: int = Form(...),
     db: Session = Depends(get_db),
@@ -66,6 +68,8 @@ def create_job_endpoint(
         raise HTTPException(status_code=404, detail=str(e)) from e
     except InvalidExcel as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+    background_tasks.add_task(run_job, job.id)
     return {"job_id": job.id, "row_count": len(job.rows)}
 
 
