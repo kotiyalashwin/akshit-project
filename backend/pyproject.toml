@@ -5,6 +5,9 @@ description = "Jobify backend — agentic batch tool for tailored resumes and Gm
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.136.1",
+    "google-api-python-client>=2.194.0",
+    "google-auth>=2.49.2",
+    "google-auth-oauthlib>=1.3.1",
     "pydantic-settings>=2.14.0",
     "python-dotenv>=1.2.2",
     "python-multipart>=0.0.27",
