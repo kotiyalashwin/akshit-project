@@ -1,10 +1,12 @@
-"""Google OAuth helpers: building the Flow, persisting creds."""
+"""Google OAuth helpers: building the Flow, persisting and refreshing creds."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Optional
 
+from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 
@@ -43,6 +45,26 @@ def save_credentials(creds: Credentials) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(creds.to_json())
     return path
+
+
+def load_credentials() -> Optional[Credentials]:
+    path = _token_path()
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text())
+    creds = Credentials.from_authorized_user_info(data, scopes=data.get("scopes") or SCOPES)
+    if creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+        save_credentials(creds)
+    return creds
+
+
+def clear_credentials() -> bool:
+    path = _token_path()
+    if path.exists():
+        path.unlink()
+        return True
+    return False
 
 
 def fetch_user_email(creds: Credentials) -> str:

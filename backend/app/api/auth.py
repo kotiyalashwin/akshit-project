@@ -1,11 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import User
 from app.db.session import get_db
-from app.services.google_auth import build_flow, fetch_user_email, save_credentials
+from app.services.google_auth import (
+    build_flow,
+    clear_credentials,
+    fetch_user_email,
+    load_credentials,
+    save_credentials,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -42,3 +48,21 @@ def google_callback(request: Request, db: Session = Depends(get_db)) -> Redirect
         db.commit()
 
     return RedirectResponse(FRONTEND_REDIRECT, status_code=302)
+
+
+@router.get("/status")
+def auth_status() -> dict:
+    creds = load_credentials()
+    if creds is None or not creds.valid:
+        return {"connected": False, "email": None}
+    try:
+        email = fetch_user_email(creds)
+    except Exception:
+        return {"connected": False, "email": None}
+    return {"connected": True, "email": email}
+
+
+@router.post("/logout", status_code=204)
+def auth_logout() -> Response:
+    clear_credentials()
+    return Response(status_code=204)
