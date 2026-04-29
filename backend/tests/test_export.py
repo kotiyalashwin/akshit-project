@@ -80,3 +80,40 @@ def test_render_smoke():
     out = markdown_to_pdf("# Hello\n\nWorld.\n\n- a\n- b")
     assert out[:4] == b"%PDF"
     assert len(out) > 200
+
+
+def test_download_docx_caches_to_disk(isolated_app, monkeypatch):
+    import io
+
+    client, tmp_path = isolated_app
+
+    from app.api import jobs as jobs_api
+
+    monkeypatch.setattr(jobs_api, "_outputs_dir", lambda: tmp_path / "outputs")
+
+    job_id, detail = _run_job_and_get_detail(client, tmp_path, monkeypatch)
+    row = detail["rows"][0]
+    r = client.get(f"/jobs/{job_id}/rows/{row['id']}/resume?format=docx")
+    assert r.status_code == 200
+    assert "wordprocessingml" in r.headers["content-type"]
+
+    from docx import Document
+
+    doc = Document(io.BytesIO(r.content))
+    assert len(doc.paragraphs) >= 1
+    cached = tmp_path / "outputs" / str(job_id) / f"{row['id']}.docx"
+    assert cached.exists()
+
+
+def test_render_docx_smoke():
+    import io
+
+    from docx import Document
+
+    from app.services.render import markdown_to_docx
+
+    raw = markdown_to_docx("# Title\n\nA paragraph.\n\n- item one\n- item two")
+    doc = Document(io.BytesIO(raw))
+    texts = [p.text for p in doc.paragraphs]
+    assert "Title" in texts
+    assert any("item one" in t for t in texts)
