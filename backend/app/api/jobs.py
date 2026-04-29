@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -13,9 +15,10 @@ from sqlalchemy.orm import Session
 
 from app.db.models import JobRow
 from app.db.session import get_db
+from app.services import render
 from app.services.excel import InvalidExcel
 from app.services.jobs import create_job, get_job, list_jobs
-from app.services.worker import run_job
+from app.services.worker import _outputs_dir, run_job
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -123,4 +126,35 @@ def download_resume(
                 "Content-Disposition": f'attachment; filename="resume-{row.company_name}.md"'
             },
         )
-    raise HTTPException(status_code=501, detail=f"format {format} not implemented")
+
+    if format == "pdf":
+        cached = _cached_export(job_id, row.id, ".pdf")
+        if not cached.exists():
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(render.markdown_to_pdf(row.tailored_resume_md))
+        return Response(
+            content=cached.read_bytes(),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="resume-{row.company_name}.pdf"'
+            },
+        )
+
+    if format == "docx":
+        cached = _cached_export(job_id, row.id, ".docx")
+        if not cached.exists():
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(render.markdown_to_docx(row.tailored_resume_md))
+        return Response(
+            content=cached.read_bytes(),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={
+                "Content-Disposition": f'attachment; filename="resume-{row.company_name}.docx"'
+            },
+        )
+
+    raise HTTPException(status_code=400, detail=f"unknown format: {format}")
+
+
+def _cached_export(job_id: int, row_id: int, suffix: str) -> Path:
+    return _outputs_dir() / str(job_id) / f"{row_id}{suffix}"

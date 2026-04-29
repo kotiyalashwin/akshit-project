@@ -52,3 +52,31 @@ def test_download_md(isolated_app, monkeypatch):
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/markdown")
     assert "Resume for Acme Corp" in r.text
+
+
+def test_download_pdf_caches_to_disk(isolated_app, monkeypatch):
+    client, tmp_path = isolated_app
+
+    # Patch the export-cache dir helper used by the endpoint to point at tmp_path/outputs.
+    from app.api import jobs as jobs_api
+
+    monkeypatch.setattr(jobs_api, "_outputs_dir", lambda: tmp_path / "outputs")
+
+    job_id, detail = _run_job_and_get_detail(client, tmp_path, monkeypatch)
+    row = detail["rows"][0]
+    r = client.get(f"/jobs/{job_id}/rows/{row['id']}/resume?format=pdf")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.content[:4] == b"%PDF"
+
+    cached = tmp_path / "outputs" / str(job_id) / f"{row['id']}.pdf"
+    assert cached.exists()
+    assert cached.stat().st_size == len(r.content)
+
+
+def test_render_smoke():
+    from app.services.render import markdown_to_pdf
+
+    out = markdown_to_pdf("# Hello\n\nWorld.\n\n- a\n- b")
+    assert out[:4] == b"%PDF"
+    assert len(out) > 200
