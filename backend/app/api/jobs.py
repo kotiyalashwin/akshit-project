@@ -1,0 +1,82 @@
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.services.excel import InvalidExcel
+from app.services.jobs import create_job, get_job, list_jobs
+
+router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+def _row_summary(rows) -> dict:
+    counts = {"queued": 0, "running": 0, "done": 0, "failed": 0}
+    for row in rows:
+        counts[row.status] = counts.get(row.status, 0) + 1
+    return counts
+
+
+def _serialize_job_summary(job) -> dict:
+    return {
+        "id": job.id,
+        "status": job.status,
+        "row_counts": _row_summary(job.rows),
+        "row_count": len(job.rows),
+        "created_at": job.created_at.isoformat() if job.created_at else None,
+        "finished_at": job.finished_at.isoformat() if job.finished_at else None,
+        "base_resume_id": job.base_resume_id,
+    }
+
+
+def _serialize_row(row) -> dict:
+    return {
+        "id": row.id,
+        "company_name": row.company_name,
+        "jd_drive_link": row.jd_drive_link,
+        "recipient_emails": row.recipient_emails,
+        "status": row.status,
+        "error": row.error,
+        "email_subject": row.email_subject,
+        "gmail_draft_id": row.gmail_draft_id,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+def _serialize_job_detail(job) -> dict:
+    base = _serialize_job_summary(job)
+    base["rows"] = [_serialize_row(r) for r in job.rows]
+    return base
+
+
+@router.post("", status_code=200)
+def create_job_endpoint(
+    excel_file: UploadFile = File(...),
+    base_resume_id: int = Form(...),
+    db: Session = Depends(get_db),
+) -> dict:
+    if not excel_file.filename:
+        raise HTTPException(status_code=400, detail="excel filename required")
+    try:
+        job = create_job(
+            db,
+            base_resume_id=base_resume_id,
+            excel_filename=excel_file.filename,
+            excel_file=excel_file.file,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except InvalidExcel as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"job_id": job.id, "row_count": len(job.rows)}
+
+
+@router.get("")
+def list_jobs_endpoint(db: Session = Depends(get_db)) -> list[dict]:
+    return [_serialize_job_summary(j) for j in list_jobs(db)]
+
+
+@router.get("/{job_id}")
+def get_job_endpoint(job_id: int, db: Session = Depends(get_db)) -> dict:
+    job = get_job(db, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="job not found")
+    return _serialize_job_detail(job)

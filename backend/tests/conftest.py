@@ -31,10 +31,11 @@ def isolated_app(tmp_path, monkeypatch):
 
     # Re-point data-dir-derived helpers at tmp_path.
     from app.db import init_db as init_db_mod
-    from app.services import google_auth, resumes as resumes_mod
+    from app.services import google_auth, jobs as jobs_mod, resumes as resumes_mod
 
     monkeypatch.setattr(init_db_mod, "_data_root", lambda: tmp_path)
     monkeypatch.setattr(resumes_mod, "_resumes_dir", lambda: tmp_path / "resumes")
+    monkeypatch.setattr(jobs_mod, "_uploads_dir", lambda: tmp_path / "uploads")
     monkeypatch.setattr(google_auth, "_token_path", lambda: tmp_path / "token.json")
 
     # Force-create tables now (lifespan only runs on TestClient startup, but the override above
