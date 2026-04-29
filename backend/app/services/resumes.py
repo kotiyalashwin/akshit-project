@@ -70,5 +70,9 @@ def list_resumes(db: Session) -> list[BaseResume]:
     from sqlalchemy import select
 
     return list(
-        db.execute(select(BaseResume).order_by(BaseResume.uploaded_at.desc())).scalars()
+        db.execute(
+            select(BaseResume).order_by(
+                BaseResume.uploaded_at.desc(), BaseResume.id.desc()
+            )
+        ).scalars()
     )
