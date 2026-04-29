@@ -105,6 +105,19 @@ def test_download_docx_caches_to_disk(isolated_app, monkeypatch):
     assert cached.exists()
 
 
+def test_email_preview_endpoint(isolated_app, monkeypatch):
+    client, tmp_path = isolated_app
+    job_id, detail = _run_job_and_get_detail(client, tmp_path, monkeypatch)
+    row = detail["rows"][0]
+    r = client.get(f"/jobs/{job_id}/rows/{row['id']}/email")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["subject"] == "Applying to Acme Corp"
+    assert body["body"] == "Hi there"
+    assert body["gmail_draft_id"] == "draft-Acme Corp"
+    assert body["gmail_draft_url"].endswith("draft-Acme Corp")
+
+
 def test_render_docx_smoke():
     import io
 

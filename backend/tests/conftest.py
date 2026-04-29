@@ -38,6 +38,13 @@ def isolated_app(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs_mod, "_uploads_dir", lambda: tmp_path / "uploads")
     monkeypatch.setattr(google_auth, "_token_path", lambda: tmp_path / "token.json")
 
+    # By default, neuter the BackgroundTasks-fired worker so tests that hit POST /jobs
+    # don't accidentally call Gemini. Tests that want the worker to actually do work
+    # should re-patch `app.api.jobs.run_job`.
+    from app.api import jobs as jobs_api
+
+    monkeypatch.setattr(jobs_api, "run_job", lambda _job_id: None)
+
     # Force-create tables now (lifespan only runs on TestClient startup, but the override above
     # changed engine after import-time wiring).
     from app.db.base import Base

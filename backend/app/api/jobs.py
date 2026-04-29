@@ -158,3 +158,23 @@ def download_resume(
 
 def _cached_export(job_id: int, row_id: int, suffix: str) -> Path:
     return _outputs_dir() / str(job_id) / f"{row_id}{suffix}"
+
+
+@router.get("/{job_id}/rows/{row_id}/email")
+def get_email_preview(
+    job_id: int, row_id: int, db: Session = Depends(get_db)
+) -> dict:
+    row = _load_row(db, job_id, row_id)
+    if not row.email_subject and not row.email_body and not row.gmail_draft_id:
+        raise HTTPException(status_code=404, detail="email not generated yet")
+    draft_url = (
+        f"https://mail.google.com/mail/u/0/#drafts/{row.gmail_draft_id}"
+        if row.gmail_draft_id
+        else None
+    )
+    return {
+        "subject": row.email_subject,
+        "body": row.email_body,
+        "gmail_draft_id": row.gmail_draft_id,
+        "gmail_draft_url": draft_url,
+    }
