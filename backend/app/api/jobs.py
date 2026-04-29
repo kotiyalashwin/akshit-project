@@ -1,6 +1,17 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+)
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from app.db.models import JobRow
 from app.db.session import get_db
 from app.services.excel import InvalidExcel
 from app.services.jobs import create_job, get_job, list_jobs
@@ -84,3 +95,32 @@ def get_job_endpoint(job_id: int, db: Session = Depends(get_db)) -> dict:
     if job is None:
         raise HTTPException(status_code=404, detail="job not found")
     return _serialize_job_detail(job)
+
+
+def _load_row(db: Session, job_id: int, row_id: int) -> JobRow:
+    row = db.get(JobRow, row_id)
+    if row is None or row.job_id != job_id:
+        raise HTTPException(status_code=404, detail="row not found")
+    return row
+
+
+@router.get("/{job_id}/rows/{row_id}/resume")
+def download_resume(
+    job_id: int,
+    row_id: int,
+    format: str = Query("md", pattern="^(md|pdf|docx)$"),
+    db: Session = Depends(get_db),
+):
+    row = _load_row(db, job_id, row_id)
+    if not row.tailored_resume_md:
+        raise HTTPException(status_code=404, detail="resume not generated yet")
+
+    if format == "md":
+        return Response(
+            content=row.tailored_resume_md,
+            media_type="text/markdown",
+            headers={
+                "Content-Disposition": f'attachment; filename="resume-{row.company_name}.md"'
+            },
+        )
+    raise HTTPException(status_code=501, detail=f"format {format} not implemented")
